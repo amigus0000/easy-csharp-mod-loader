@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -48,9 +49,9 @@ namespace EasyModLoader
         }
 
         private static string Help => Text.Say(
-            "How to add a C# mod\n\n1. Press Add mod and paste a link from GitHub or choose a .zip file. Mods you subscribe to in the Workshop appear by themselves.\n2. Press Enable on the mod's card.\n3. Load a map.\n\n" +
+            "How to add a C# mod\n\n1. Press Add mod and paste a link from GitHub or choose a .zip file. Mods you subscribe to in the Workshop appear by themselves.\n2. Press Enable on the mod's card.\n3. Load a map.\n\nDelete on the card takes a mod away again.\n\n" +
             "Every mod is checked first and then runs in a sandbox: it sees its own folder and the game, not your files and not the internet. If it wants more, you are asked.",
-            "Как добавить C#-мод\n\n1. Нажмите \"Добавить мод\" и вставьте ссылку с GitHub или выберите файл .zip. Моды из Мастерской, на которые вы подписаны, появятся сами.\n2. Нажмите Enable на карточке мода.\n3. Загрузите карту.\n\n" +
+            "Как добавить C#-мод\n\n1. Нажмите \"Добавить мод\" и вставьте ссылку с GitHub или выберите файл .zip. Моды из Мастерской, на которые вы подписаны, появятся сами.\n2. Нажмите Enable на карточке мода.\n3. Загрузите карту.\n\nЛишний мод убирает кнопка \"Удалить\" на его карточке.\n\n" +
             "Каждый мод сначала проверяется, а потом работает в песочнице: ему видны его папка и игра, но не ваши файлы и не интернет. Если моду нужно больше, загрузчик спросит вас.");
 
         // ---- adding mods ----
@@ -114,28 +115,36 @@ namespace EasyModLoader
             if (mod.FromWorkshop) ui.SubtitleText.text += Text.Say("  |  Workshop", "  |  Мастерская");
             if (mod.Link != null) ui.SubtitleText.text += Text.Say("  |  code on GitHub", "  |  код на GitHub");
             Status(ui, mod);
-            if (mod.Broken != null)
+            var buttons = new List<Button>();
+            void Add(string label, UnityEngine.Events.UnityAction action) => buttons.Add(ui.AddButton(label, action));
+            bool runs = mod.Broken == null && mod.State != ModState.Dangerous;
+            if (!runs || mod.State == ModState.Asking) Clear(ui); // nothing here can be enabled
+            else buttons.Add(ui.ButtonContainer.GetChild(ui.ButtonContainer.childCount - 1).GetComponent<Button>()); // the game's own: Enable or Disable
+
+            if (mod.State == ModState.Dangerous) Add(Text.Say("Why?", "Почему?"), () => ShowDanger(mod));
+            else if (mod.State == ModState.Failed) Add(Text.Say("Why?", "Почему?"), () => ShowError(mod));
+            else if (mod.State == ModState.Asking) Add(Text.Say("Decide", "Решить"), () => Ask(mod));
+            if (runs && mod.State != ModState.Failed && mod.Check != null) Add(Text.Say("Check", "Проверка"), () => ShowCheck(mod));
+            if (runs && Settings.Current.Links.TryGetValue(mod.Key, out string link)) Add(Text.Say("Update", "Обновить"), () => Download(link));
+            if (mod.State != ModState.Checking && mod.State != ModState.Downloading)
             {
-                Clear(ui); // nothing here can be enabled
-                ui.AddButton(Text.Say("Why?", "Почему?"), () => ShowError(mod));
-                return;
+                Add(mod.FromWorkshop ? Unsubscribe : Delete, () => AskToDelete(mod));
+                buttons.Last().GetComponentInChildren<TextMeshProUGUI>().color = Dim;
             }
-            switch (mod.State)
-            {
-                case ModState.Dangerous:
-                    Clear(ui);
-                    ui.AddButton(Text.Say("Why?", "Почему?"), () => ShowDanger(mod));
-                    return;
-                case ModState.Failed:
-                    ui.AddButton(Text.Say("Why?", "Почему?"), () => ShowError(mod));
-                    break;
-                case ModState.Asking:
-                    Clear(ui);
-                    ui.AddButton(Text.Say("Decide", "Решить"), () => Ask(mod));
-                    break;
-            }
-            if (mod.Check != null) ui.AddButton(Text.Say("Check", "Проверка"), () => ShowCheck(mod));
-            if (Settings.Current.Links.TryGetValue(mod.Key, out string link)) ui.AddButton(Text.Say("Update", "Обновить"), () => Download(link));
+            Fit(ui, buttons);
+        }
+
+        /// <summary>A card has room for three buttons of the game's size.</summary>
+        private static void Fit(ModEntryUiBehaviour ui, List<Button> buttons)
+        {
+            var column = ui.ButtonContainer.GetComponent<VerticalLayoutGroup>();
+            if (!column) return;
+            bool many = buttons.Count > 3;
+            column.spacing = many ? 4 : 5;
+            if (!many) return;
+            float height = Mathf.Floor((ui.ButtonContainer.rect.height - column.spacing * (buttons.Count - 1)) / buttons.Count);
+            if (height < 20) return; // not laid out yet
+            foreach (Button button in buttons) ((RectTransform)button.transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
         }
 
         public static void Status(ModEntryUiBehaviour ui, CSharpMod mod)
@@ -157,6 +166,39 @@ namespace EasyModLoader
         private static void Clear(ModEntryUiBehaviour ui)
         {
             foreach (Transform button in ui.ButtonContainer) Object.Destroy(button.gameObject);
+        }
+
+        // ---- deleting a mod ----
+
+        private static string Delete => Text.Say("Delete", "Удалить");
+        private static string Unsubscribe => Text.Say("Unsubscribe", "Отписаться");
+
+        private static void AskToDelete(CSharpMod mod)
+        {
+            string name = "\"" + Named(mod.Meta.Name) + "\"";
+            string text = mod.FromWorkshop ? Text.Say("Unsubscribe from " + name + " in the Workshop?\n\nSteam deletes its files when you have closed the game.", "Отписаться от мода " + name + " в Мастерской?\n\nSteam удалит его файлы, когда вы закроете игру.")
+                : mod.Exists && Removal.IsLink(mod.Folder) ? Text.Say("Delete " + name + "?\n\nIn Mods there is only a link to its folder. The link is deleted, the folder stays.", "Удалить мод " + name + "?\n\nВ Mods лежит только ссылка на его папку. Удалится ссылка, а сама папка останется.")
+                : Text.Say("Delete " + name + "?\n\nIt moves to Mods/.deleted and is erased after 7 days. Until then you can move it back.", "Удалить мод " + name + "?\n\nОн переедет в Mods/.deleted и через 7 дней сотрётся. До этого его можно вернуть обратно.");
+            Show(text, Careful(mod.FromWorkshop ? Unsubscribe : Delete, () => Loader.List.Remove(mod)), new DialogButton(Text.Say("Cancel", "Отмена"), true));
+        }
+
+        /// <summary>The game builds its list anew whenever a folder changes, and scrolls to the top. The player stays where they were.</summary>
+        public static void KeepPlace()
+        {
+            foreach (ModListUiBehaviour list in Object.FindObjectsOfType<ModListUiBehaviour>())
+            {
+                float place = list.ScrollRect && list.ScrollRect.content ? list.ScrollRect.content.anchoredPosition.y : 0;
+                if (place > 1) Loader.Behaviour.StartCoroutine(GoBack(list.ScrollRect, place));
+            }
+        }
+
+        private static IEnumerator GoBack(ScrollRect list, float place)
+        {
+            yield return new WaitForEndOfFrame(); // this is when the game scrolls
+            yield return null;
+            if (!list) yield break;
+            float last = Mathf.Max(0, list.content.rect.height - ((RectTransform)list.transform).rect.height);
+            list.content.anchoredPosition = new Vector2(list.content.anchoredPosition.x, Mathf.Min(place, last));
         }
 
         // ---- questions about a mod ----
@@ -192,9 +234,10 @@ namespace EasyModLoader
         public static void ShowDanger(CSharpMod mod)
         {
             IEnumerable<Finding> found = mod.Check?.Findings.Where(f => f.Virus) ?? new Finding[0];
-            Tell(Text.Say("\"" + Named(mod.Meta.Name) + "\" looks like a virus, so it will not run. It wants to:\n\n", "Мод \"" + Named(mod.Meta.Name) + "\" похож на вирус, поэтому он не запустится. Он собирался:\n\n") +
+            Show(Text.Say("\"" + Named(mod.Meta.Name) + "\" looks like a virus, so it will not run. It wants to:\n\n", "Мод \"" + Named(mod.Meta.Name) + "\" похож на вирус, поэтому он не запустится. Он собирался:\n\n") +
                 Clean(string.Join("\n", found.Select(f => "- " + (f.Kind == "virus" ? Threat(f.What) : Permissions.Of(f.Kind).Say)).Distinct())) +
-                Text.Say("\n\nBetter delete it and tell others.", "\n\nЛучше удалите его и предупредите других."));
+                Text.Say("\n\nBetter delete it and tell others.", "\n\nЛучше удалите его и предупредите других."),
+                Careful(mod.FromWorkshop ? Unsubscribe : Delete, () => Loader.List.Remove(mod)), new DialogButton("OK", true));
         }
 
         private static string Threat(string what)
@@ -272,8 +315,9 @@ namespace EasyModLoader
             CrashGuard.StoppedKey = null;
             if (CrashGuard.WasHostile)
             {
-                Tell(Text.Say("\"" + Named(name) + "\" tried to get past the check with a library of its own. The game was closed before any harm was done, and this mod has been switched off.\n\nBetter delete it and tell others.",
-                    "Мод \"" + Named(name) + "\" пытался обойти проверку с помощью своей библиотеки. Игра закрылась раньше, чем он успел навредить, а мод выключен.\n\nЛучше удалите его и предупредите других."));
+                Show(Text.Say("\"" + Named(name) + "\" tried to get past the check with a library of its own. The game was closed before any harm was done, and this mod has been switched off.\n\nBetter delete it and tell others.",
+                    "Мод \"" + Named(name) + "\" пытался обойти проверку с помощью своей библиотеки. Игра закрылась раньше, чем он успел навредить, а мод выключен.\n\nЛучше удалите его и предупредите других."),
+                    Careful(key.StartsWith("workshop/", StringComparison.Ordinal) ? Unsubscribe : Delete, () => { if (Loader.List.Find(key) is CSharpMod mod) Loader.List.Remove(mod); }), new DialogButton("OK", true));
                 return;
             }
             Show(Text.Say("The game closed while \"" + Named(name) + "\" was starting, so this mod has been switched off.\n\nIf you closed the game yourself, just switch it on again.",

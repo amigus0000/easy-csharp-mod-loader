@@ -26,6 +26,9 @@ namespace EasyModLoader
         /// <summary>Where mods that were added by a link came from.</summary>
         public Dictionary<string, string> Links = new Dictionary<string, string>();
 
+        /// <summary>What the player has deleted from Mods/ while the game was using it. The next start takes it away.</summary>
+        public HashSet<string> DeleteNext = new HashSet<string>();
+
         public const string Everything = "everything";
 
         [JsonIgnore] public static Settings Current { get; private set; } = new Settings();
@@ -55,6 +58,7 @@ namespace EasyModLoader
                 read.Enabled = read.Enabled ?? new HashSet<string>();
                 read.Allowed = read.Allowed ?? new Dictionary<string, string[]>();
                 read.Links = read.Links ?? new Dictionary<string, string>();
+                read.DeleteNext = read.DeleteNext ?? new HashSet<string>();
                 Current = read;
             }
             catch (Exception e)

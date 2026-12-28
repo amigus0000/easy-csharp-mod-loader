@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -20,7 +21,8 @@ namespace EasyModLoader
 
         private readonly ModList loader;
         private volatile DirectoryInfo[] folders = new DirectoryInfo[0];
-        private string seen;
+        private HashSet<string> seen; // one line for each folder; when they change, the game has to read the mods again
+        private readonly ConcurrentDictionary<string, bool> deleted = new ConcurrentDictionary<string, bool>();
         private volatile bool changed;
         private Task look;
         private float next = Pause;
@@ -41,6 +43,9 @@ namespace EasyModLoader
 
         public void LookAgain() => next = 0;
 
+        /// <summary>The player has deleted this folder here, so that it is missing is no news.</summary>
+        public void Forget(string path) => deleted[path] = true;
+
         public void OnUpdate()
         {
             if (changed)
@@ -57,7 +62,7 @@ namespace EasyModLoader
         {
             var found = new List<DirectoryInfo>();
             var problems = new Dictionary<string, string>();
-            var state = new List<string>(); // when this changes, the game has to read the mods again
+            var state = new List<string>();
             try
             {
                 Directory.CreateDirectory(Paths.Mods);
@@ -100,8 +105,13 @@ namespace EasyModLoader
             catch (Exception e) { Log.Warn("could not look for mods: " + e.Message); }
 
             folders = found.OrderBy(d => d.FullName, StringComparer.Ordinal).ToArray();
-            string now = string.Join("\n", state.Concat(found.Select(StateOf)).Concat(problems.Select(p => p.Key + p.Value)).OrderBy(l => l, StringComparer.Ordinal));
-            if (now == seen) return;
+            var now = new HashSet<string>(state.Concat(found.Select(StateOf)).Concat(problems.Select(p => p.Key + "|" + p.Value)));
+            foreach (string path in deleted.Keys.Where(p => !now.Any(l => l.StartsWith(p + "|", StringComparison.Ordinal))))
+            {
+                seen?.RemoveWhere(l => l.StartsWith(path + "|", StringComparison.Ordinal));
+                deleted.TryRemove(path, out _); // if it comes back, that is news again
+            }
+            if (seen != null && now.SetEquals(seen)) return;
             seen = now;
             loader.ShowUnreadable(problems);
             if (later) changed = true;
@@ -109,7 +119,7 @@ namespace EasyModLoader
 
         private string StateOf(DirectoryInfo folder)
         {
-            string link = ModPaths.Find(folder.FullName, "git_link.text"), state = folder.FullName + File.GetLastWriteTimeUtc(ModPaths.Find(folder.FullName, "mod.json")).Ticks;
+            string link = ModPaths.Find(folder.FullName, "git_link.text"), state = folder.FullName + "|" + File.GetLastWriteTimeUtc(ModPaths.Find(folder.FullName, "mod.json")).Ticks;
             if (link != null) state += "+" + File.GetLastWriteTimeUtc(link).Ticks;
             // perhaps it was only half copied
             return loader.IsBroken(folder.FullName) ? state + "/" + folder.EnumerateFiles("*", SearchOption.AllDirectories).Count() : state;

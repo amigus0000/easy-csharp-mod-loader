@@ -20,6 +20,7 @@ namespace EasyModLoader
         private readonly List<CSharpMod> mods = new List<CSharpMod>();
         private readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
         private readonly Dictionary<Mod, ModEntryUiBehaviour> entries = new Dictionary<Mod, ModEntryUiBehaviour>();
+        private readonly HashSet<string> gone = new HashSet<string>(); // deleted, but the files are there until the game has been closed
         private readonly SemaphoreSlim oneAtATime = new SemaphoreSlim(1);
         private readonly Mod card = Ui.CreateCard();
         private volatile bool listIsOld;
@@ -41,6 +42,7 @@ namespace EasyModLoader
         {
             string key = KeyOf(directory);
             if (key == null) return Task.FromResult(false);
+            lock (gate) if (gone.Contains(key)) return Task.FromResult(false);
             CSharpMod found;
             try
             {
@@ -352,6 +354,84 @@ namespace EasyModLoader
             if (mod.State == ModState.Running) Stop(mod);
             if (mod.State != ModState.Dangerous) mod.State = ModState.Off;
             NoticeMapReload();
+        }
+
+        /// <summary>The player has pressed Delete and confirmed it.</summary>
+        public void Remove(CSharpMod mod)
+        {
+            if (mod.State == ModState.Checking || mod.State == ModState.Downloading)
+            {
+                Ui.Tell(Text.Say("The mod is just being checked. Please try again in a moment.", "Мод как раз проверяется. Попробуйте ещё раз через несколько секунд."));
+                return;
+            }
+            Disable(mod.Mod);
+            if (mod.FromWorkshop) { Unsubscribe(mod); return; }
+            bool later = false, link = mod.Exists && Removal.IsLink(mod.Folder);
+            try { if (mod.Exists) Removal.Move(mod.Folder); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                if (link)
+                {
+                    Log.Warn("could not delete the link '" + mod.Key + "': " + e.Message);
+                    Refresh(mod);
+                    Ui.Tell(Text.Say("The link to this mod could not be deleted. The mod is switched off now. Please delete the link in the Mods folder yourself.",
+                        "Ссылку на этот мод удалить не получилось. Мод выключен, а ссылку удалите в папке Mods сами."));
+                    return;
+                }
+                Log.Warn("'" + mod.Key + "' is in use and will be deleted at the next start: " + e.Message);
+                later = true;
+                Settings.Change(s => s.DeleteNext.Add(mod.Folder.Substring(Paths.Mods.Length + 1)));
+            }
+            Drop(mod, later);
+            if (later) Ui.Tell(Text.Say("The game is using files of this mod. It will be deleted at the next start of the game.", "Игра сейчас использует файлы этого мода. Он удалится при следующем запуске игры."));
+        }
+
+        /// <summary>A mod has been added. If one of this name was still waiting to be deleted, that was the one before.</summary>
+        public void Welcome(string name)
+        {
+            lock (gate) gone.Remove(name);
+            Settings.Change(s => s.DeleteNext.Remove(name));
+        }
+
+        private async void Unsubscribe(CSharpMod mod)
+        {
+            string problem = null;
+            try
+            {
+                if (!await Removal.Unsubscribe(mod.Key.Substring("workshop/".Length))) problem = Text.Say("Steam refused", "Steam отказал");
+            }
+            catch (Exception e) { problem = (e.InnerException ?? e).Message; }
+            Later(() =>
+            {
+                if (problem == null) { Drop(mod, true); return; }
+                Log.Warn("could not unsubscribe from '" + mod.Key + "': " + problem);
+                Refresh(mod);
+                Ui.Tell(Text.Say("This did not work: ", "Не получилось: ") + problem + Text.Say(".\n\nThe mod is switched off now. You can unsubscribe on its page in Steam.", ".\n\nМод выключен. Отписаться можно на его странице в Steam."));
+            });
+        }
+
+        /// <summary>Takes a mod off the list.</summary>
+        private void Drop(CSharpMod mod, bool stillThere)
+        {
+            bool twin;
+            lock (gate)
+            {
+                mods.Remove(mod);
+                if (stillThere) gone.Add(mod.Key);
+                twin = mods.Any(m => m.Hash == mod.Hash); // the same mod from the Workshop, which was not shown
+            }
+            Settings.Change(s =>
+            {
+                s.Enabled.Remove(mod.Key);
+                s.Links.Remove(mod.Key);
+                if (!twin) s.Allowed.Remove(mod.Hash);
+            });
+            Folders.Forget(mod.Folder);
+            Log.Info("deleted '" + mod.Meta.Name + "' (" + mod.Key + ")");
+            // Only hidden: the game still has the card in its list and clears it away when it builds that anew.
+            if (entries.TryGetValue(mod.Mod, out ModEntryUiBehaviour ui) && ui) ui.gameObject.SetActive(false);
+            entries.Remove(mod.Mod);
+            if (twin) RefreshAll();
         }
 
         public bool IsEnabled(Mod entry)

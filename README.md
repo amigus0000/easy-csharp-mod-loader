@@ -26,6 +26,8 @@ At the end it shows a line for the launch options in Steam. That line is optiona
 
 ![The list of mods, a question about the internet, and a mod that was refused](docs/screens.png)
 
+*Delete* on the card takes a mod away again. Its folder moves to `Mods/.deleted` and is erased after 7 days, so a wrong click costs nothing. From a mod of the Workshop it unsubscribes you.
+
 ## What a mod may do
 
 | | |

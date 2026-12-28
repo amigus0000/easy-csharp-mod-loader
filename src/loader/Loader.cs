@@ -9,7 +9,7 @@ namespace EasyModLoader
 {
     public static class Info
     {
-        public const string Name = "Easy C# Mod Loader", Version = "1.0.0", Author = "AMIGUS";
+        public const string Name = "Easy C# Mod Loader", Version = "1.0.1", Author = "AMIGUS";
         public const string Repository = "https://github.com/amigus0000/easy-csharp-mod-loader";
     }
 
@@ -48,9 +48,11 @@ namespace EasyModLoader
             Sandbox.Stopped += Ui.OnStopped;
             Loading.Unchecked = StopTheGame;
             Guard.AskToOpen = Ui.AskToOpen;
+            Removal.Finish();
             List = new ModList();
             List.Folders = new Folders(List);
             ModLoaderRegistry.AddLoader(List);
+            ModLoaderRegistry.OnModLoaded.AddListener(Ui.KeepPlace);
             ModLoaderRegistry.AddSource(List.Folders); // comes before the game's own, so archives are unpacked first
             Task.Run(() => CleanUp());
             Log.Info("version " + Info.Version + " started, game " + GameInfo.Version);
@@ -74,11 +76,12 @@ namespace EasyModLoader
             return List?.FindLibrary(name, request.RequestingAssembly);
         }
 
-        /// <summary>What was compiled for another version of the game or loader is of no use any more.</summary>
+        /// <summary>What was compiled for another version of the game or loader is of no use any more, nor what was deleted a week ago.</summary>
         private static void CleanUp()
         {
             try
             {
+                Removal.EraseOld();
                 foreach (string old in Directory.GetDirectories(Path.GetDirectoryName(Paths.Cache)).Where(d => d != Paths.Cache)) Directory.Delete(old, true);
             }
             catch (IOException) { }

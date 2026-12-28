@@ -27,7 +27,7 @@ namespace TestDriver
             }
             Check("the mod is off after that: " + State(M("Honest")), State(M("Honest")) == "Off" && !M("Honest").IsEnabled);
             DialogBox box = FindObjectsOfType<DialogBox>().FirstOrDefault(b => b.Title.Contains("Honest"));
-            Check("and the player learns why", box && box.Title.Contains("get past the check"));
+            Check("and the player learns why, and can delete it", box && box.Title.Contains("get past the check") && Press(box, "Delete"));
         }
     }
 }

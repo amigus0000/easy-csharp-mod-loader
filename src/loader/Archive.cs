@@ -98,6 +98,7 @@ namespace EasyModLoader
                 Directory.Move(target, kept);
             }
             Directory.Move(temporary, target);
+            Loader.List?.Welcome(name);
         }
 
         private static string FileOf(string path) => path.Substring(path.LastIndexOf('/') + 1);

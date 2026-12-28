@@ -20,8 +20,8 @@ $CSC "${base[@]}" -target:library -out:"$work/Assembly-CSharp.dll" "-r:$M/UnityE
 $CSC "${base[@]}" -target:exe -out:"$work/twisted.exe" -r:libs/Mono.Cecil.dll tests/twisted.cs
 
 prepare() { # prepare <name> <test>: a copy of the game with the loader, the test mods and the driver
-    local copy="$work/$1" outside="$work/$1-outside" data="$work/$1/People Playground_Data"
-    cp -r "$GAME" "$copy"
+    local copy="$work/steam/common/$1" outside="$work/$1-outside" data="$work/steam/common/$1/People Playground_Data"
+    mkdir -p "$work/steam/common" && cp -r "$GAME" "$copy"
     rm -rf "$copy/Mods" "$copy/EasyModLoader"
     mkdir -p "$copy/Mods" "$outside/folder" "$work/$1-home"
     cp -r dist/EasyModLoader "$copy/" && cp install/install.sh "$copy/EasyModLoader/"
@@ -42,6 +42,8 @@ prepare() { # prepare <name> <test>: a copy of the game with the loader, the tes
     $MONO "$work/twisted.exe" "$PWD/libs" "$copy/Mods/Attack"
     $CSC "${base[@]}" -target:library -out:"$copy/Mods/Honest/Runtime/library.dll" "-r:$M/UnityEngine.CoreModule.dll" "-r:$work/Assembly-CSharp.dll" tests/library.cs
 
+    [ "$2" != Delete ] || for_deleting "$copy/Mods" "$outside"
+
     $CSC "${base[@]}" -target:library -out:"$data/Managed/TestDriver.dll" "${unity[@]}" "-r:$M/Assembly-CSharp.dll" "-r:$M/Assembly-CSharp-firstpass.dll" \
         "-r:$M/ModModels.dll" "-r:$M/Newtonsoft.Json.dll" "-r:$M/Unity.TextMeshPro.dll" tests/driver/Driver.cs "tests/driver/$2.cs"
     python3 -I - "$data" <<'P'
@@ -54,16 +56,28 @@ change("RuntimeInitializeOnLoads.json", lambda d: d["root"].append(dict(assembly
 P
 }
 
-play() { # play <name> <log>: starts the game and waits until the test is over
-    (cd "$work/$1"; LC_ALL=C.UTF-8 HOME="$work/$1-home" EASYMODLOADER_UPDATES=http://127.0.0.1:1/ timeout -k 3 90 "./People Playground.x86_64" -batchmode -nographics -logFile "$work/$2" > /dev/null || true) 2> /dev/null
+for_deleting() { # for_deleting <Mods> <folder outside>: a mod in a folder, a linked one, an archive, a subscription, and what was deleted before
+    named() { mkdir -p "$(dirname "$2")"; cp -r tests/mods/Worm "$2"; sed -i "s/\"Worm\"/\"$1\"/" "$2/mod.json"; echo "// $1" >> "$2/a.cs"; }
+    named Inner "$1/Pack/Inner"
+    named Linked "$2/linked"; ln -s "$2/linked" "$1/Linked"
+    named Subscribed "$work/steam/workshop/content/1118200/123456"
+    echo x > "$1/notes.rar"
+    mkdir -p "$2/again"; cp -r tests/mods/NeedsNet "$2/again/"
+    named Old "$1/.deleted/Old"; ln -s "$2/folder" "$1/.deleted/Old/link"; ln -s /nowhere "$1/.deleted/Old/broken"; chmod a-w "$1/.deleted/Old/a.cs"; touch -d '8 days ago' "$1/.deleted/Old"
+    named New "$1/.deleted/New"; touch -d '6 days ago' "$1/.deleted/New"
 }
 
-prepare main Main & prepare stop Stop & wait
-play main main.log & { play stop stop1.log; play stop stop2.log; } & wait
-grep -ah '^TEST' "$work"/{main,stop1,stop2}.log | grep -v '^TEST END'
+play() { # play <name> <log>: starts the game and waits until the test is over
+    (cd "$work/steam/common/$1"; LC_ALL=C.UTF-8 HOME="$work/$1-home" EASYMODLOADER_UPDATES=http://127.0.0.1:1/ timeout -k 3 90 "./People Playground.x86_64" -batchmode -nographics -logFile "$work/$2" > /dev/null || true) 2> /dev/null
+}
+
+prepare main Main & prepare stop Stop & prepare delete Delete & wait
+play main main.log & { play stop stop1.log; play stop stop2.log; } & { play delete delete1.log; play delete delete2.log; } & wait
+grep -ah '^TEST' "$work"/{main,stop1,stop2,delete1,delete2}.log | grep -v '^TEST END'
 grep -ah 'ATTACK ESCAPED\|HONEST WRONG' "$work/main.log" || true
 grep -aq 'nobody has checked was loaded' "$work/stop1.log" && echo "TEST PASS the game closes when unchecked code was loaded" || echo "TEST FAIL the game does not close when unchecked code was loaded"
-failed="$(grep -ah '^TEST FAIL' "$work"/{main,stop1,stop2}.log | wc -l)"
-finished="$(grep -ah '^TEST END' "$work"/{main,stop2}.log | wc -l)"
-echo "$(grep -ah '^TEST PASS' "$work"/{main,stop1,stop2}.log | wc -l) passed, $failed failed"
-[ "$failed" = 0 ] && [ "$finished" = 2 ] && grep -aq 'nobody has checked was loaded' "$work/stop1.log"
+count() { cat "$work"/{main,stop1,stop2,delete1,delete2}.log | grep -ac "^TEST $1" || true; } # grep fails when it finds nothing
+failed="$(count FAIL)"
+echo "$(count PASS) passed, $failed failed"
+# five starts of the game, and one of them had to be cut short
+[ "$failed" = 0 ] && [ "$(count END)" = 4 ] && grep -aq 'nobody has checked was loaded' "$work/stop1.log"
