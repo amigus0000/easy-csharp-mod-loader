@@ -1,0 +1,1 @@
+{ "Name": "NeedsNet", "Author": "tests", "Description": "", "EntryPoint": "N.Mod", "Scripts": [ "a.cs" ] }

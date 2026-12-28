@@ -1,0 +1,332 @@
+# What a mod may do while it runs in the sandbox. This file is compiled into the loader.
+#
+# EVERYTHING THAT IS NOT LISTED HERE IS REFUSED. A function nobody thought of is therefore blocked, not silently allowed.
+#
+#   allow <what> ...                    harmless
+#   ask <kind> <what> ...               only with the player's permission; the kinds are explained in Permissions.cs
+#   check <what> ... <argument>:<filter> allowed, but the argument (or "this", or the "result") goes through a filter first
+#   swap <what> <function>              our own version of it runs instead, see Guard.cs and GuardReflection.cs
+#   read <kind> <what> ...              a field that may be read; changing it needs permission
+#
+# <what> is one of
+#   Name.Space.              all types directly in that namespace        global.   types of the game without a namespace
+#   Name.Space.*             the same, and everything below it
+#   Name.Space.Type          all members of a type                       Outer+Inner  a nested type; it follows Outer if not listed
+#   Name.Space.Type::Member  one member; "Get*" matches a beginning and "A|B|C" several names
+# The most exact line wins: member, then type, then namespace. Between lines of the same kind the first one wins.
+# Enums, delegates and exceptions are always allowed. Types of the mod itself are not looked up here at all.
+# What the compiler has made up, like the inside of a coroutine, is refused whatever is written here.
+#
+# The game and the engine can do for a mod what it may not do itself: a function that sends any message to any object, or a
+# button that uploads. tests/deputies.sh lists all functions of the game that lead to something refused here; run it when
+# the game has changed.
+
+# ---- the C# basics ------------------------------------------------------------------------------------------------------
+
+allow System. System.Collections.* System.Linq. System.Text.* System.Globalization. System.Numerics. System.Timers.
+allow System.Threading. System.Threading.Tasks. System.Runtime.CompilerServices. System.Runtime.ExceptionServices.
+
+ask code        System.ActivationContext System.AppDomain System.AppDomainManager System.AppDomainSetup System._AppDomain System.MarshalByRefObject::CreateObjRef
+allow           System.AppDomain::get_CurrentDomain|GetAssemblies|get_BaseDirectory|get_FriendlyName|get_Id|add_*|remove_*|ToString
+check           System.AppDomain::Load 0:code 1:nothing
+ask native      System.ArgIterator System.ModuleHandle System.TypedReference System.RuntimeArgumentHandle System.RuntimeMethodHandle::GetFunctionPointer
+ask native      System.Buffer::MemoryCopy System.SpanExtensions::NonPortableCast|AsBytes
+ask native      System.Span::Dangerous* System.ReadOnlySpan::Dangerous* System.Memory::Retain System.ReadOnlyMemory::Dangerous*|Retain
+check           System.Type::GetType 0:name
+ask code        System.Type::InvokeMember|GetTypeFromCLSID|GetTypeFromProgID|ReflectionOnlyGetType System.Text.RegularExpressions.Regex::CompileToAssembly
+
+ask code        System.Activator
+check           System.Activator::CreateInstance 0:type
+check           System.Array::CreateInstance 0:type
+check           System.Object::MemberwiseClone this:own
+check           System.Delegate::CreateDelegate result:made
+
+ask computer    System.Environment
+ask unusual     System.Environment::Exit|FailFast
+allow           System.Environment::get_NewLine|get_TickCount|get_CurrentManagedThreadId|get_ProcessorCount|get_StackTrace|get_Is64Bit*|get_HasShutdownStarted
+allow           System.Environment::get_Version|get_CurrentDirectory|get_OSVersion|get_SystemPageSize|get_WorkingSet|get_UserInteractive
+swap            System.Environment::get_UserName|get_MachineName|get_UserDomainName Nobody
+swap            System.Environment::GetEnvironmentVariable NoVariable
+swap            System.Environment::GetFolderPath PrivateFolder
+
+ask code        System.Linq.Queryable System.Linq.EnumerableQuery System.Linq.EnumerableExecutor System.Linq.IQueryProvider System.Linq.IQueryable System.Linq.IOrderedQueryable
+ask native      System.Runtime.CompilerServices.Unsafe
+ask code        System.Runtime.CompilerServices.CallSite System.Runtime.CompilerServices.CallSiteBinder System.Runtime.CompilerServices.CallSiteHelpers
+ask code        System.Runtime.CompilerServices.CallSiteOps System.Runtime.CompilerServices.RuntimeOps System.Runtime.CompilerServices.RuleCache
+ask code        System.Runtime.CompilerServices.Closure System.Runtime.CompilerServices.ExecutionScope System.Runtime.CompilerServices.DebugInfoGenerator
+ask native      System.Runtime.CompilerServices.RuntimeHelpers
+allow           System.Runtime.CompilerServices.RuntimeHelpers::InitializeArray|get_OffsetToStringData|GetHashCode|Equals|GetObjectValue|EnsureSufficientExecutionStack|IsReferenceOrContainsReferences
+
+ask native      System.Threading.Overlapped System.Threading.PreAllocatedOverlapped System.Threading.ThreadPoolBoundHandle System.Threading.WaitHandleExtensions
+ask native      System.Threading.WaitHandle::get_Handle|set_Handle|get_SafeWaitHandle|set_SafeWaitHandle System.Threading.ThreadPool::BindHandle|Unsafe*Native*
+ask unusual     System.Threading.HostExecutionContextManager System.Threading.CompressedStack System.Threading.Thread::get_CurrentPrincipal|set_CurrentPrincipal
+
+# The rest of this namespace makes objects of any class by its name.
+allow System.Security.Cryptography.HashAlgorithm System.Security.Cryptography.MD5 System.Security.Cryptography.MD5CryptoServiceProvider System.Security.Cryptography.SHA1
+allow System.Security.Cryptography.SHA1Managed System.Security.Cryptography.SHA1CryptoServiceProvider System.Security.Cryptography.SHA256 System.Security.Cryptography.SHA256Managed
+allow System.Security.Cryptography.SHA256CryptoServiceProvider System.Security.Cryptography.SHA384 System.Security.Cryptography.SHA384Managed System.Security.Cryptography.SHA512
+allow System.Security.Cryptography.SHA512Managed System.Security.Cryptography.SymmetricAlgorithm System.Security.Cryptography.Aes System.Security.Cryptography.AesManaged
+allow System.Security.Cryptography.AesCryptoServiceProvider System.Security.Cryptography.Rijndael System.Security.Cryptography.RijndaelManaged System.Security.Cryptography.HMAC
+allow System.Security.Cryptography.HMACMD5 System.Security.Cryptography.HMACSHA1 System.Security.Cryptography.HMACSHA256 System.Security.Cryptography.HMACSHA512
+allow System.Security.Cryptography.KeyedHashAlgorithm System.Security.Cryptography.CryptoStream System.Security.Cryptography.ICryptoTransform System.Security.Cryptography.KeySizes
+allow System.Security.Cryptography.RandomNumberGenerator System.Security.Cryptography.RNGCryptoServiceProvider System.Security.Cryptography.Rfc2898DeriveBytes
+allow System.Security.Cryptography.DeriveBytes System.Security.Cryptography.HashAlgorithmName System.Security.Cryptography.FromBase64Transform System.Security.Cryptography.ToBase64Transform
+check System.Security.Cryptography.HashAlgorithm::Create System.Security.Cryptography.MD5::Create System.Security.Cryptography.SHA1::Create System.Security.Cryptography.SHA256::Create 0:name
+check System.Security.Cryptography.SHA384::Create System.Security.Cryptography.SHA512::Create System.Security.Cryptography.SymmetricAlgorithm::Create System.Security.Cryptography.Aes::Create 0:name
+check System.Security.Cryptography.Rijndael::Create System.Security.Cryptography.HMAC::Create|set_HashName System.Security.Cryptography.KeyedHashAlgorithm::Create 0:name
+check System.Security.Cryptography.RandomNumberGenerator::Create System.Security.Cryptography.HashAlgorithmName::.ctor 0:name
+
+allow           System.Diagnostics.Stopwatch System.Diagnostics.StackTrace System.Diagnostics.StackFrame
+allow           System.Diagnostics.Debug::Write*|Print|Assert|Fail|Indent|Unindent|Flush System.Diagnostics.Debugger::get_IsAttached|Log
+ask programs    System.Diagnostics.Process System.Diagnostics.ProcessStartInfo System.Diagnostics.ProcessModule System.Diagnostics.ProcessThread
+
+allow           System.Runtime.Serialization.SerializationInfo System.Runtime.Serialization.StreamingContext System.Runtime.Serialization.ISerializable
+allow           System.Runtime.Serialization.IDeserializationCallback System.Runtime.Serialization.SerializationInfoEnumerator System.Runtime.Serialization.SerializationEntry
+allow           System.Runtime.Serialization.DataContractAttribute System.Runtime.Serialization.DataMemberAttribute System.Runtime.Serialization.IgnoreDataMemberAttribute
+allow           System.Runtime.Serialization.EnumMemberAttribute System.Runtime.Serialization.OnSerializingAttribute System.Runtime.Serialization.OnSerializedAttribute
+allow           System.Runtime.Serialization.OnDeserializingAttribute System.Runtime.Serialization.OnDeserializedAttribute
+ask code        System.Runtime.Serialization.*
+ask native      System.Runtime.InteropServices.* Microsoft.Win32.SafeHandles.
+ask computer    Microsoft.Win32.*
+ask code        System.Reflection.Emit.* Microsoft.CSharp.* System.CodeDom.* System.Dynamic. Mono.* Microsoft.CodeAnalysis.* HarmonyLib.* MonoMod.*
+allow           System.ComponentModel.AsyncCompletedEventArgs System.ComponentModel.CancelEventArgs System.ComponentModel.PropertyChangedEventArgs
+allow           System.ComponentModel.INotifyPropertyChanged System.ComponentModel.BindingList System.ComponentModel.Component System.ComponentModel.DescriptionAttribute
+
+# ---- files: a mod's own folder and its private folder are open, the game's folder can be read, the rest stays shut -------
+
+allow System.IO.BinaryReader System.IO.BinaryWriter System.IO.BufferedStream System.IO.MemoryStream System.IO.Stream System.IO.Path
+allow System.IO.StringReader System.IO.StringWriter System.IO.TextReader System.IO.TextWriter System.IO.StreamReader System.IO.StreamWriter
+allow System.IO.Compression.ZipArchive System.IO.Compression.ZipArchiveEntry System.IO.Compression.DeflateStream System.IO.Compression.GZipStream
+ask native      System.IO.UnmanagedMemoryStream System.IO.UnmanagedMemoryAccessor System.IO.MemoryMappedFiles.* System.IO.Ports.*
+ask internet    System.IO.Pipes.*
+ask computer    System.IO.DriveInfo System.IO.Directory::GetLogicalDrives
+ask files       System.IO.*
+
+swap  System.IO.Path::GetTempPath PrivateTemp
+swap  System.IO.Path::GetTempFileName PrivateTempFile
+
+check System.IO.File::Exists                                                                0:exists
+check System.IO.File::Read*|OpenRead|OpenText|GetAttributes|GetCreationTime*|GetLast*       0:read
+check System.IO.File::Write*|Append*|Create|CreateText|OpenWrite|Delete|SetAttributes|SetCreationTime*|SetLast*  0:write
+check System.IO.File::Open                                                                  0:open
+check System.IO.File::Copy                                                                  0:read 1:write
+check System.IO.File::Move                                                                  0:write 1:write
+check System.IO.File::Replace                                                               0:write 1:write 2:write
+
+check System.IO.Directory::Exists                                                           0:exists
+allow System.IO.Directory::GetCurrentDirectory|GetParent|GetDirectoryRoot
+check System.IO.Directory::GetFiles|GetDirectories|GetFileSystemEntries|Enumerate*          0:read 1:pattern
+check System.IO.Directory::GetCreationTime*|GetLast*                                        0:read
+check System.IO.Directory::CreateDirectory|Delete|SetCreationTime*|SetLast*                 0:write
+check System.IO.Directory::Move                                                             0:write 1:write
+
+swap  System.IO.FileInfo::get_Exists IsThere
+swap  System.IO.DirectoryInfo::get_Exists IsThere
+swap  System.IO.FileSystemInfo::get_Exists IsThere
+check System.IO.FileSystemInfo::get_Attributes|get_CreationTime*|get_Last*|Refresh          this:read
+check System.IO.FileInfo::get_Length|get_IsReadOnly                                         this:read
+allow System.IO.FileSystemInfo::get_* System.IO.FileInfo::get_*|ToString System.IO.DirectoryInfo::get_*|ToString
+check System.IO.FileSystemInfo::Delete|set_*                                                this:write
+check System.IO.FileInfo::.ctor                                                             0:path
+check System.IO.FileInfo::OpenRead|OpenText                                                 this:read
+check System.IO.FileInfo::Open                                                              this:open
+check System.IO.FileInfo::OpenWrite|Create|CreateText|AppendText|Delete|set_*               this:write
+check System.IO.FileInfo::CopyTo                                                            this:read 0:write
+check System.IO.FileInfo::MoveTo                                                            this:write 0:write
+check System.IO.FileInfo::Replace                                                           this:write 0:write 1:write
+check System.IO.DirectoryInfo::.ctor                                                        0:path
+check System.IO.DirectoryInfo::GetFiles|GetDirectories|GetFileSystemInfos|Enumerate*        this:read 0:pattern
+check System.IO.DirectoryInfo::Create|Delete                                                this:write
+check System.IO.DirectoryInfo::CreateSubdirectory                                           this:write 0:pattern
+check System.IO.DirectoryInfo::MoveTo                                                       this:write 0:write
+
+check System.IO.StreamReader::.ctor                                                         0:read
+check System.IO.StreamWriter::.ctor                                                         0:write
+allow System.IO.FileStream
+check System.IO.FileStream::.ctor                                                           0:open
+ask native System.IO.FileStream::get_Handle|get_SafeFileHandle|Lock|Unlock
+ask files  System.IO.FileStream::GetAccessControl|SetAccessControl
+
+# ---- reflection: looking is free; using what was found is judged as if the mod had written the call itself ----------------
+
+allow System.Reflection.MemberInfo System.Reflection.MethodBase System.Reflection.MethodInfo System.Reflection.ConstructorInfo System.Reflection.FieldInfo
+allow System.Reflection.PropertyInfo System.Reflection.EventInfo System.Reflection.ParameterInfo System.Reflection.ParameterModifier System.Reflection.TypeInfo
+allow System.Reflection.AssemblyName System.Reflection.Module System.Reflection.MethodBody System.Reflection.LocalVariableInfo System.Reflection.Missing
+allow System.Reflection.CustomAttributeExtensions System.Reflection.CustomAttributeData System.Reflection.CustomAttributeTypedArgument
+allow System.Reflection.CustomAttributeNamedArgument System.Reflection.IntrospectionExtensions System.Reflection.RuntimeReflectionExtensions
+allow System.Reflection.ICustomAttributeProvider System.Reflection.InterfaceMapping
+swap  System.Reflection.MethodBase::Invoke Invoke
+swap  System.Reflection.ConstructorInfo::Invoke Construct
+swap  System.Reflection.PropertyInfo::GetValue GetProperty
+swap  System.Reflection.PropertyInfo::SetValue SetProperty
+swap  System.Reflection.FieldInfo::GetValue GetField
+swap  System.Reflection.FieldInfo::SetValue SetField
+swap  System.Reflection.EventInfo::AddEventHandler AddHandler
+swap  System.Reflection.EventInfo::RemoveEventHandler RemoveHandler
+check System.Reflection.MethodInfo::CreateDelegate result:made
+ask native System.Reflection.FieldInfo::GetValueDirect|SetValueDirect
+
+ask code System.Reflection.Assembly::get_Evidence|get_PermissionSet
+swap  System.Reflection.Assembly::GetName PlainName
+swap  System.Reflection.Assembly::get_FullName PlainFullName
+allow System.Reflection.Assembly::get_*|GetName|GetType|GetTypes|GetExportedTypes|GetExecutingAssembly|GetCallingAssembly|GetEntryAssembly|GetAssembly
+allow System.Reflection.Assembly::GetManifestResource*|GetCustomAttribute*|IsDefined|GetReferencedAssemblies|GetModules|GetModule|op_*|Equals|GetHashCode|ToString
+check System.Reflection.Assembly::Load 0:code 1:nothing
+check System.Reflection.Assembly::LoadFrom|LoadFile|UnsafeLoadFrom 0:codefile
+ask code System.Reflection.*
+
+allow System.Linq.Expressions.
+ask code System.Linq.Expressions.DynamicExpression System.Linq.Expressions.LambdaExpression::CompileToMethod
+check System.Linq.Expressions.LambdaExpression::Compile this:tree
+check System.Linq.Expressions.Expression::Compile this:tree
+
+# ---- the internet ----------------------------------------------------------------------------------------------------------
+
+# A web client can also open files, so its addresses and file names are looked at even when the internet is allowed.
+allow System.Net.WebUtility System.Net.DownloadStringCompletedEventArgs System.Net.DownloadDataCompletedEventArgs System.Web.HttpUtility
+check System.Net.WebClient::DownloadFile* 0:url 1:write
+check System.Net.WebClient::UploadFile* 0:url 1:read 2:read
+check System.Net.WebClient::Download*|Open*|Upload* 0:url
+ask files System.Net.WebClient::set_BaseAddress
+check System.Net.WebRequest::Create* 0:url
+ask files System.Net.FileWebRequest System.Net.FileWebResponse System.Net.Mail.*
+ask internet System.Net.*
+ask code System.Web.*
+
+ask internet UnityEngine.Networking.* UnityEngine.Analytics.* UnityEngine.Ping UnityEngine.RemoteSettings UnityEngine.RemoteConfigSettings
+ask internet UnityEngine.ClusterNetwork UnityEngine.ClusterInput UnityEngine.CrashReportHandler.*
+allow UnityEngine.Networking.UnityWebRequest UnityEngine.Networking.UnityWebRequestAsyncOperation UnityEngine.Networking.UnityWebRequestMultimedia
+allow UnityEngine.Networking.UnityWebRequestTexture UnityEngine.Networking.UnityWebRequestAssetBundle UnityEngine.Networking.DownloadHandler
+allow UnityEngine.Networking.DownloadHandlerBuffer UnityEngine.Networking.DownloadHandlerTexture UnityEngine.Networking.DownloadHandlerAudioClip
+allow UnityEngine.Networking.DownloadHandlerAssetBundle UnityEngine.Networking.DownloadHandlerScript UnityEngine.Networking.UploadHandler
+allow UnityEngine.Networking.UploadHandlerRaw UnityEngine.Networking.MultipartFormDataSection UnityEngine.Networking.MultipartFormFileSection
+allow UnityEngine.Networking.IMultipartFormSection UnityEngine.WWW UnityEngine.WWWForm UnityEngine.WWWAudioExtensions
+check UnityEngine.Networking.UnityWebRequest::.ctor|Get|GetTexture|GetAudioClip|GetAssetBundle|Head|Delete|Post|Put|set_url|set_uri 0:url
+check UnityEngine.Networking.UnityWebRequestMultimedia::Get* 0:url
+check UnityEngine.Networking.UnityWebRequestTexture::Get* 0:url
+check UnityEngine.Networking.UnityWebRequestAssetBundle::Get* 0:url
+check UnityEngine.Networking.DownloadHandlerFile::.ctor 0:write
+check UnityEngine.Networking.UploadHandlerFile::.ctor 0:read
+check UnityEngine.WWW::.ctor|LoadFromCacheOrDownload 0:url
+check UnityEngine.WWW::get_assetBundle result:clean
+check UnityEngine.Video.VideoPlayer::set_url 0:url
+
+# ---- Unity -----------------------------------------------------------------------------------------------------------------
+
+allow UnityEngine. UnityEngine.UI. UnityEngine.Events. UnityEngine.EventSystems. UnityEngine.Rendering. UnityEngine.Rendering.PostProcessing.
+allow UnityEngine.Rendering.Universal. UnityEngine.SceneManagement. UnityEngine.Audio. UnityEngine.Video. UnityEngine.Animations. UnityEngine.Tilemaps.
+allow UnityEngine.U2D. UnityEngine.Assertions.* UnityEngine.Serialization. UnityEngine.Scripting. UnityEngine.Playables. UnityEngine.TextCore.
+allow UnityEngine.ParticleSystemJobs. UnityEngine.AI. UnityEngine.Sprites. UnityEngine.VFX. TMPro.* Unity.Mathematics.
+allow Unity.Profiling. NaughtyAttributes. JetBrains.Annotations. UnityEngine.Experimental.Rendering.Universal. UnityEngine.Experimental.Rendering.
+
+swap  UnityEngine.Application::OpenURL OpenLink
+swap  UnityEngine.Application::get_persistentDataPath PrivateData
+swap  UnityEngine.Application::get_temporaryCachePath PrivateTemp
+check UnityEngine.Application::CaptureScreenshot 0:write
+ask unusual  UnityEngine.Application::External*|SetBuildTags|ForceCrash UnityEngine.Diagnostics.*
+ask computer UnityEngine.Application::RequestAdvertisingIdentifierAsync
+ask record   UnityEngine.Application::RequestUserAuthorization UnityEngine.Microphone UnityEngine.WebCamTexture UnityEngine.WebCamDevice UnityEngine.Windows.*
+swap  UnityEngine.SystemInfo::get_deviceName|get_deviceUniqueIdentifier Nobody
+
+check UnityEngine.AssetBundle::LoadFromFile* 0:read
+check UnityEngine.AssetBundle::RecompressAssetBundleAsync 0:read 1:write
+check UnityEngine.AssetBundle::LoadAsset|LoadAllAssets|LoadAssetWithSubAssets|Load|LoadAll|get_mainAsset result:clean
+check UnityEngine.AssetBundleRequest::get_asset|get_allAssets result:clean
+check UnityEngine.ResourceRequest::get_asset result:clean
+check UnityEngine.JsonUtility::FromJson 0:json 1:type
+check UnityEngine.JsonUtility::FromJsonOverwrite 0:json 1:target
+check UnityEngine.ScreenCapture::CaptureScreenshot 0:write
+ask files UnityEngine.Caching UnityEngine.Cache UnityEngine.PlayerPrefs::DeleteAll UnityEngine.CrashReport
+check UnityEngine.Font::.ctor 0:read
+ask clipboard UnityEngine.GUIUtility::get_systemCopyBuffer|set_systemCopyBuffer UnityEngine.TextEditor::Paste|CanPaste|Copy|Cut|HandleKeyEvent
+ask clipboard UnityEngine.UI.InputField::get_clipboard|set_clipboard|ProcessEvent|KeyPressed TMPro.TMP_InputField::get_clipboard|set_clipboard|ProcessEvent|KeyPressed
+ask clipboard UnityEngine.Event::set_current|KeyboardEvent
+ask code   UnityEngine.Security UnityEngine.Types
+ask native UnityEngine.AndroidJNI UnityEngine.AndroidJNIHelper UnityEngine.AndroidJavaObject UnityEngine.AndroidJavaClass UnityEngine.AndroidJavaProxy
+ask native UnityEngine.GL::IssuePluginEvent UnityEngine.Rendering.CommandBuffer::IssuePlugin*|ProcessVTFeedback UnityEngine.UnityEventQueueSystem
+ask native UnityEngine.Texture2D::CreateExternalTexture|UpdateExternalTexture UnityEngine.Texture3D::*ExternalTexture UnityEngine.Cubemap::*ExternalTexture
+ask native UnityEngine.Rendering.CoreUnsafeUtils UnityEngine.Rendering.ListBuffer UnityEngine.HashUnsafeUtilities
+allow UnityEngine.Profiling.Profiler::BeginSample|EndSample|Get*|get_* UnityEngine.Profiling.CustomSampler UnityEngine.Profiling.Sampler UnityEngine.Profiling.Recorder
+ask files UnityEngine.Profiling.*
+ask native Unity.Collections.* Unity.Jobs.* Unity.Burst.* UnityEngine.Jobs. UnityEngine.LowLevel.* Unity.IO.*
+
+check UnityEngine.GameObject::SendMessage*|BroadcastMessage 0:message
+check UnityEngine.Component::SendMessage*|BroadcastMessage 0:message
+check UnityEngine.MonoBehaviour::Invoke|InvokeRepeating|StartCoroutine 0:message
+check UnityEngine.AnimationEvent::set_functionName 0:message
+check UnityEngine.GameObject::AddComponent 0:type
+check UnityEngine.GameObject::.ctor 1:type
+check UnityEngine.ScriptableObject::CreateInstance 0:type
+check UnityEngine.Events.UnityEventBase::AddListener 1:method
+
+# Pressing a button of the game is as good as calling what hangs on it.
+check UnityEngine.Events.UnityEvent::Invoke this:press
+check UnityEngine.UI.Button::OnPointerClick|OnSubmit|Press this:press
+check UnityEngine.UI.Button::get_onClick result:press
+ask code UnityEngine.UI.Button::m_OnClick DialogButton::Actions
+check UnityEngine.EventSystems.IPointerClickHandler::OnPointerClick this:press
+check UnityEngine.EventSystems.ISubmitHandler::OnSubmit this:press
+ask code UnityEngine.EventSystems.ExecuteEvents UnityEngine.EventSystems.BaseInputModule UnityEngine.EventSystems.PointerInputModule
+ask code UnityEngine.EventSystems.StandaloneInputModule UnityEngine.EventSystems.TouchInputModule UnityEngine.EventSystems.BaseInput
+
+# ---- libraries that come with the game ----------------------------------------------------------------------------------------
+
+allow Newtonsoft.Json.Linq. Newtonsoft.Json.Converters.DateTimeConverterBase Newtonsoft.Json.Converters.IsoDateTimeConverter Newtonsoft.Json.Converters.UnixDateTimeConverter
+allow Newtonsoft.Json.Converters.JavaScriptDateTimeConverter Newtonsoft.Json.Converters.VersionConverter Newtonsoft.Json.Converters.KeyValuePairConverter
+allow Newtonsoft.Json.Converters.ExpandoObjectConverter Newtonsoft.Json.Converters.CustomCreationConverter Newtonsoft.Json.Converters.StringEnumConverter
+check Newtonsoft.Json.Converters.StringEnumConverter::.ctor 0:type
+check Newtonsoft.Json.Converters.StringEnumConverter::ReadJson Newtonsoft.Json.JsonConverter::ReadJson 1:type
+swap  Newtonsoft.Json.Linq.JToken::ToObject JsonToObject
+allow Newtonsoft.Json.JsonConvert::Serialize*|ToString
+swap  Newtonsoft.Json.JsonConvert::DeserializeObject JsonDeserialize
+swap  Newtonsoft.Json.JsonConvert::DeserializeAnonymousType JsonDeserializeLike
+swap  Newtonsoft.Json.JsonConvert::PopulateObject JsonPopulate
+swap  Newtonsoft.Json.JsonSerializer::Deserialize ReadJson
+swap  Newtonsoft.Json.JsonSerializer::Populate FillJson
+allow Newtonsoft.Json.JsonSerializer::Serialize|get_*
+allow Newtonsoft.Json.JsonSerializerSettings Newtonsoft.Json.JsonReader Newtonsoft.Json.JsonWriter Newtonsoft.Json.JsonTextReader Newtonsoft.Json.JsonTextWriter
+allow Newtonsoft.Json.JsonConverter Newtonsoft.Json.JsonConverterCollection
+allow Newtonsoft.Json.JsonPropertyAttribute Newtonsoft.Json.JsonIgnoreAttribute Newtonsoft.Json.JsonRequiredAttribute Newtonsoft.Json.JsonConverterAttribute
+allow Newtonsoft.Json.JsonContainerAttribute Newtonsoft.Json.JsonObjectAttribute Newtonsoft.Json.JsonArrayAttribute Newtonsoft.Json.JsonDictionaryAttribute
+allow Newtonsoft.Json.JsonExtensionDataAttribute Newtonsoft.Json.JsonConstructorAttribute
+ask code Newtonsoft.Json.*
+
+# ---- the game ------------------------------------------------------------------------------------------------------------------
+
+allow global. Activations. Linefy.* FunLittleGames.Linkage.
+
+swap  Utils::OpenURL OpenLink
+ask   internet Utils::Http* DiscordLinkButtonBehaviour
+check Utils::LoadSprite|LoadTexture|FileToAudioClip|GetMD5ForFile|AssertValidThumbnail 0:read
+check Linefy.SerializedPolygonalMesh::ReadObjFromFile 0:read
+check ModAPI::LoadSprite|LoadTexture|LoadSound 0:asset
+swap  ModAPI::SerialiseJSON SaveJson
+swap  ModAPI::DeserialiseJSON LoadJson
+swap  ModAPI::DeleteJSON DeleteJson
+swap  FilePicker::OpenFile PickFile
+check MonoBehaviourPrototype::.ctor|InjectIntoMonoBehaviour|LinkReferencesToMonoBehaviour 0:target
+check CloneUtil::ShallowClone 0:own
+# These read or write whatever field they are pointed at, and that could be one of the loader.
+read  code MonoBehaviourPrototype::Type
+ask   code MonoBehaviourPrototype::StoreFields|StoreProperties ReflectionCache EnvironmentSettingsController::PrepareControl|SetValue|CreateNumberInput|CreateToggle
+ask   code SettingsGeneratorBehaviour ConditionalTextBehaviour ContextMenuInteractableConditionalBehaviour
+check ObjectStateConverter::SendMessageToEntireSpawnable 1:message
+check TransmitterBehaviour::Transmit 0:message
+allow FilePicker+Filter
+ask   programs URLOpenBehaviour TextMeshProHyperlink ExportGameDebugInfoBehaviour FilePicker ItemButtonBehaviour::ShowInfoDialog
+ask   links  ItemButtonBehaviour::OpenWorkshop ModEntryBehaviour::OpenInWorkshop
+ask   internet OffsetGridBehaviour::CheckCode|Inform OffsetAlternateBehaviour::Invalid
+
+ask   steam  Steamworks.* StatManager SteamworksInitialiser WorkshopItem
+ask   upload Steamworks.Ugc.* Steamworks.SteamUGC
+allow Steamworks.Ugc.Item Steamworks.Ugc.Query Steamworks.Ugc.ResultPage
+ask   upload PublishButtonBehaviour SteamWorkshopController WorkshopUploaderDialog ModWorkshopManager SteamWorkshopSync SteamWorkshopDownloader DeleteContraptionButtonBehaviour
+ask   files  ContraptionSerialiser ContraptionOutlineSerialiser ContraptionMetaData ContraptionSavePoint ContraptionFolderSource SteamContraptionLoadStep
+ask   files  DoNotReuploadSign PersistentData NonSteamStatManager DiskLogger TrustCache PollingDirectoryWatcher ItemPersistence
+ask   files  JukeboxSongLoader ModInfoUtilities ModHasher ModMetaData::HasDoNotReuploadSign ContextMenuBehaviour::SaveAction Linefy.PolygonalMeshAsset::ImportObjLocal
+ask   code   MoonSharp.* Ceras.* AotSerialization. Modding.* LegacyMods. HappyTypeBinder ObjectStateTypeList
+ask   loader ModLoaderRegistry::AddLoader|AddSource|Unload|OnModDiscovery|OnLoaderRegistered ModFolderSource ModSteamSource ModLoadStep
+ask   loader IModLoader::TryLoadAsync|Unload|Reload|OnUpdate|OnLoadMap IModSource ModEntryBehaviour::ToggleMod|TrustMod|UpdateMod|Recompile|ForceReload|OnPointerDown|UpdateUi
+read  loader ModEntryBehaviour::ModMeta
+ask   loader ModListBehaviour ModLoader ModCompilerCoroutine ModCompilerPipes ModCompilerSockets IModCompiler CompilerClient CompilerServerBehaviour ModCompilationResult
+allow ModLoader::LoadedMods|ModScripts|ModListChanged|add_ModListChanged|remove_ModListChanged

@@ -1,0 +1,1 @@
+{ "Name": "Native", "Author": "tests", "Description": "", "EntryPoint": "P.Mod", "Scripts": [ "a.cs" ] }

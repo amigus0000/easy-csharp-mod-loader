@@ -1,0 +1,1 @@
+{ "Name": "Honest", "Author": "tests", "Description": "Does what real mods do; the sandbox must not be in its way", "ModVersion": "1", "GameVersion": "1.28", "EntryPoint": "Honest.Mod", "ThumbnailPath": "THUMB.PNG", "Scripts": [ "Honest.cs", "sub/Parts.cs" ] }

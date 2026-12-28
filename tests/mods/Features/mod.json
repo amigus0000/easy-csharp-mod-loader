@@ -1,0 +1,1 @@
+{ "Name": "Features", "Author": "tests", "Description": "", "ModVersion": "1", "GameVersion": "1.28", "EntryPoint": "Feat.Entry", "Scripts": [ "one.cs", "sub/two.cs" ] }

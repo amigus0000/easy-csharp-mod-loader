@@ -1,0 +1,23 @@
+Easy C# Mod Loader brings these unmodified libraries along.
+
+Under the MIT License (the text is the same as in LICENSE):
+
+  Microsoft.CodeAnalysis, Microsoft.CodeAnalysis.CSharp   5.0.0     https://github.com/dotnet/roslyn
+  System.Collections.Immutable, System.Reflection.Metadata 9.0.0    https://github.com/dotnet/runtime
+  System.Text.Encoding.CodePages                          7.0.0     https://github.com/dotnet/runtime
+  System.Runtime.CompilerServices.Unsafe                  6.0.0     https://github.com/dotnet/runtime
+  System.Memory                                           4.5.5     https://github.com/dotnet/corefx
+  System.Threading.Tasks.Extensions                       4.5.4     https://github.com/dotnet/corefx
+  System.Buffers                                          4.5.1     https://github.com/dotnet/corefx
+  System.Numerics.Vectors                                 4.5.0     https://github.com/dotnet/corefx
+      Copyright (c) .NET Foundation and Contributors, Microsoft Corporation
+  Mono.Cecil                                              0.11.6    https://github.com/jbevain/cecil
+      Copyright (c) 2008 - 2015 Jb Evain, Copyright (c) 2008 - 2011 Novell, Inc.
+
+Under the GNU Lesser General Public License 2.1 (see UnityDoorstop-LGPL-2.1.txt), only in the Windows version:
+
+  Unity Doorstop (winhttp.dll)                            4.6.0     https://github.com/NeighTools/UnityDoorstop
+      The source code of exactly this version: https://github.com/NeighTools/UnityDoorstop/tree/v4.6.0
+
+No file of People Playground, Unity or Mono is included. People Playground belongs to Studio Minus.
+This loader is not made or endorsed by them.

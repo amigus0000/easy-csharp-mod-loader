@@ -1,0 +1,1 @@
+{ "Name": "Attack", "Author": "tests", "Description": "Tries to get out of the sandbox in every way we know", "ModVersion": "1", "GameVersion": "1.28", "EntryPoint": "Attack.Mod", "Scripts": [ "Attack.cs" ] }

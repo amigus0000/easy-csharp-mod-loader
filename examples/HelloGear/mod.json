@@ -1,0 +1,11 @@
+{
+  "Name": "Hello Gear",
+  "Author": "AMIGUS",
+  "Description": "A small example: one new item, a gear that turns when you activate it.",
+  "ModVersion": "1.0",
+  "GameVersion": "1.28.8",
+  "ThumbnailPath": "thumb.png",
+  "EntryPoint": "HelloGear.Mod",
+  "Tags": [ "Example" ],
+  "Scripts": [ "script.cs" ]
+}

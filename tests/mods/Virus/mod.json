@@ -1,0 +1,1 @@
+{ "Name": "Virus", "Author": "tests", "Description": "", "EntryPoint": "V.Mod", "Scripts": [ "a.cs" ] }

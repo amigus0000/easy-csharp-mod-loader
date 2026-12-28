@@ -1,0 +1,1 @@
+namespace N { public class Mod { public static void OnLoad() { try { new System.Net.WebClient().DownloadString("http://127.0.0.1:9/"); UnityEngine.Debug.Log("NET reached"); } catch (System.Exception e) { UnityEngine.Debug.Log("NET " + (e.Message.Contains("does not let") ? "held" : "allowed") + ": " + e.Message); } } } }
